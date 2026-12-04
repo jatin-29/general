@@ -786,3 +786,20 @@ def test_more_role_topics():
     assert job_category("UI/UX Designer Intern", w) == "UI/UX Design"
     assert job_category("Software Engineer at an AI startup", w) == "SDE"
     assert job_category("QA Engineer (Freshers)", ["SDE", "AI/ML"]) is None  # no topic chosen: not posted
+
+
+def test_analyst_topic_keeps_out_developer_roles():
+    from core import job_category
+
+    w = ["SDE", "AI/ML", "Data Science", "Analyst", "Product", "QA/Testing", "DevOps/Cloud"]
+    assert job_category("Tiger Analytics is hiring!\nRole: Software Engineer\nBatch: 2027", w) == "SDE"
+    assert job_category("Fractal Analytics hiring freshers\nWe need Backend Developers (Java)", w) == "SDE"
+    assert job_category("Cognizant GenC hiring: Programmer Analyst Trainee (2027 batch)", w) == "SDE"
+    assert job_category("Infosys Technology Analyst - 2027 passouts", w) == "SDE"
+    assert job_category("Deloitte USI hiring\nPosition: Analyst - Software Engineering", w) == "SDE"
+    assert job_category("Company: XYZ Analytics\nJob Title: Data Analyst Intern", w) == "Analyst"
+    assert job_category("Business Analyst Intern at Swiggy", w) == "Analyst"
+    assert job_category("Mu Sigma hiring Decision Science Trainee / Data Analyst", w) == "Analyst"
+    assert job_category("Amazon hiring\nRole: Business Analyst\nSkills: SQL, Python developer tools", w) == "Analyst"
+    assert job_category("Data Analytics Intern - 2027", w) == "Analyst"
+    assert job_category("Programmer Analyst Trainee", ["Analyst"]) is None

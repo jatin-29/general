@@ -264,7 +264,8 @@ ROLE_TYPES = {
     "Product": re.compile(r"\b(product (?:manager|management|analyst|intern|associate|owner|designer)s?|apm|associate product)\b", re.I),
     "Data Science": re.compile(r"\b(data scien\w*|data engineer\w*|big data|data mining|data (?:intern|internship|trainee)s?|statistician|research scientist)\b", re.I),
     "AI/ML": re.compile(r"\b(ai|ml|ai/ml|artificial intelligence|machine learning|deep learning|nlp|computer vision|gen ?ai|generative ai|llms?|mlops)\b", re.I),
-    "Analyst": re.compile(r"\b(analysts?|analytics)\b", re.I),
+    # "analytics" alone is usually a company name ("Tiger Analytics hiring SDE"): only data/business/product analytics count
+    "Analyst": re.compile(r"\b(analysts?|(?:data|business|product|marketing|people|web|hr) analytics|analytics (?:intern|trainee|associate|executive|engineer)s?)\b", re.I),
 }
 # More role types you can add to repost_categories (each becomes its own topic in the group)
 EXTRA_ROLES = {
@@ -281,19 +282,41 @@ ROLE_TYPES.update(EXTRA_ROLES)
 NOT_TECH = re.compile(r"\bbusiness development|\bbde\b|\bsales\b|telesales|marketing|\bhr\b|recruiter|real estate", re.I)
 
 
+# IT job titles that contain "analyst" but are developer roles (Cognizant "Programmer Analyst Trainee", Infosys "Technology Analyst")
+SDE_ANALYST = re.compile(r"\b(?:programmer|software|application|applications|systems?|technology|technical|it|developer|engineering)\s*(?:/\s*)?analysts?\b|\banalyst\s*[-–,(]\s*(?:software|engineering|development|technology)", re.I)
+# A line that states the role: "Role: …", "Position - …", "Job Title: …", "Hiring for: …"
+ROLE_LINE = re.compile(r"^[^\w\n]*(?:job\s*)?(?:role|roles|position|positions|designation|job\s*title|title|profile|post|opening|openings|hiring\s*for)\s*(?:name)?\s*[:\-–=]+\s*(\S.*)$", re.I | re.M)
+
+
+def _role_in(part: str, rules: list) -> str | None:
+    """The role type named first in `part` (developer "analyst" titles count as SDE)."""
+    hits = []
+    for i, (name, rx) in enumerate(rules):
+        for m in rx.finditer(part):
+            if name == "Analyst" and SDE_ANALYST.search(part[max(0, m.start() - 15): m.end() + 20]):
+                continue  # "Programmer Analyst": a developer role, not the Analyst topic
+            hits.append((m.start(), i, name))
+            break
+    if not hits and any(n == "SDE" for n, _ in rules) and SDE_ANALYST.search(part):
+        return "SDE"
+    return min(hits)[2] if hits else None
+
+
 def job_category(text: str, wanted: list[str]) -> str | None:
-    """Which role type (topic) a post belongs to: the title line decides first, then the start of the post."""
+    """Which role type (topic) a post belongs to: a "Role: …" line decides first, then the title line, then the start."""
     if NOT_TECH.search(text[:200]):
         return None
     first = next((l for l in text.splitlines() if l.strip()), "")
     rules = [(n, rx) for n, rx in ROLE_TYPES.items() if n in wanted] + ([("SDE", SDE_ROLE)] if "SDE" in wanted else [])
-    ds = "Data Science" in wanted and re.search(r"\bdata scien\w*", first, re.I)
-    if ds:
-        return "Data Science"  # "AI/ML & Data Science Intern": the more specific topic
-    for part in (first, text[:600]):
-        hits = [(m.start(), i, name) for i, (name, rx) in enumerate(rules) if (m := rx.search(part))]
-        if hits:
-            return min(hits)[2]  # the role named first ("Software Engineer at an AI startup" is SDE)
+    stated = " | ".join(m.group(1) for m in ROLE_LINE.finditer(text[:1500]))
+    for part in (stated, first, text[:600]):
+        if not part:
+            continue
+        if "Data Science" in wanted and re.search(r"\bdata scien\w*", part, re.I):
+            return "Data Science"  # "AI/ML & Data Science Intern": the more specific topic
+        found = _role_in(part, rules)
+        if found:
+            return found  # the role named first ("Software Engineer at an AI startup" is SDE)
     return None
 
 
